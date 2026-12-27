@@ -86,6 +86,21 @@ namespace RemoteAbandon
                     return false;
                 }
 
+                // The RPC has no validation (MyBlockLimits.RemoveBlocksBuiltByID), so any client can send any grid ID
+                int builtBySender = 0;
+                foreach (MySlimBlock slim in rootGrid.CubeBlocks)
+                {
+                    if (slim.BuiltBy == senderIdentityId)
+                        builtBySender++;
+                }
+
+                if (!AbandonRules.MayAbandon(senderIdentityId, builtBySender))
+                {
+                    Log.Warn($"Player {senderSteamId} (Identity {senderIdentityId}) asked to abandon grid '{rootGrid.DisplayName}' ({gridEntityId}) without having built any of its blocks. Refused.");
+                    ChatUtils.SendPlayerFeedback(config, senderSteamId, $"Cannot abandon grid '{rootGrid.DisplayName}': you built none of its blocks.", isError: true);
+                    return false;
+                }
+
                 // 3. Max PCU Limit check
                 if (config.MaxGridPCU > 0 && rootGrid.BlocksPCU > config.MaxGridPCU)
                 {
@@ -96,10 +111,11 @@ namespace RemoteAbandon
                     return false;
                 }
 
-                // 4. Collect the root grid and any attached subgrids (rotors, pistons, hinges)
-                var logicalGroup = MyCubeGridGroups.Static.Logical.GetGroup(rootGrid);
-                List<MyCubeGrid> allGrids = logicalGroup != null
-                    ? [.. logicalGroup.Nodes.Select(n => n.NodeData)]
+                // 4. Collect the root grid and its rotor, piston, hinge and wheel subgrids. Mechanical, not Logical:
+                // Logical also joins connector-docked grids (MyShipConnector), which would pull in the base or carrier.
+                var mechanicalGroup = MyCubeGridGroups.Static.Mechanical.GetGroup(rootGrid);
+                List<MyCubeGrid> allGrids = mechanicalGroup != null
+                    ? [.. mechanicalGroup.Nodes.Select(n => n.NodeData)]
                     : [rootGrid];
 
                 // 5. Combat & Anti-Exploit Restrictions
@@ -172,18 +188,10 @@ namespace RemoteAbandon
                         var beaconsToRemove = new List<MySlimBlock>();
                         foreach (MySlimBlock slim in grid.CubeBlocks)
                         {
-                            if (slim.FatBlock is IMyBeacon beacon)
+                            if (slim.FatBlock is IMyBeacon beacon &&
+                                AbandonRules.DestroysBeacon(beacon.OwnerId, slim.BuiltBy, senderIdentityId, preserveOtherBeacons))
                             {
-                                bool ownedByOther = beacon.OwnerId != 0L && beacon.OwnerId != senderIdentityId;
-                                if (preserveOtherBeacons && ownedByOther)
-                                {
-                                    continue; // Keep scrap/claim beacons owned by other identities
-                                }
-
-                                if (beacon.OwnerId == senderIdentityId || slim.BuiltBy == senderIdentityId)
-                                {
-                                    beaconsToRemove.Add(slim);
-                                }
+                                beaconsToRemove.Add(slim);
                             }
                         }
 
@@ -203,6 +211,9 @@ namespace RemoteAbandon
                         int depoweredCount = 0;
                         foreach (MySlimBlock slim in grid.CubeBlocks)
                         {
+                            if (slim.FatBlock == null || !AbandonRules.Depowers(slim.FatBlock.OwnerId, slim.BuiltBy, senderIdentityId))
+                                continue;
+
                             if (slim.FatBlock is IMyPowerProducer powerProducer)
                             {
                                 powerProducer.Enabled = false;
@@ -233,7 +244,7 @@ namespace RemoteAbandon
                             // MyBeacon inherits from MyTerminalBlock; exclude IMyBeacon so preserved beacons keep original owner
                             if (slim.FatBlock is MyTerminalBlock terminalBlock && terminalBlock is not IMyBeacon)
                             {
-                                if (terminalBlock.OwnerId != 0L)
+                                if (AbandonRules.ResetsOwnership(terminalBlock.OwnerId, senderIdentityId))
                                 {
                                     terminalBlock.ChangeBlockOwnerRequest(targetOwnerId, MyOwnershipShareModeEnum.None);
                                     ownershipResetCount++;

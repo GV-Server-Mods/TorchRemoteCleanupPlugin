@@ -57,7 +57,7 @@ Comprehensive validation and test matrix for the **Remote Grid Abandon** Torch p
 |---|---|---|---|:---:|
 | **4.1** | **Depower Grid on Abandon (Active)** | 1. Set `DepowerGridOnAbandon = true`.<br>2. Spawn grid with running reactor, hydrogen engine, and charged battery.<br>3. Click "X" in Info Tab. | • All batteries, reactors, hydrogen engines, solar panels, and wind turbines toggle to **Off** (`Enabled = false`).<br>• Grid lights/thrusters go dark. | [ ] |
 | **4.2** | **Depower Grid on Abandon (Disabled)** | 1. Set `DepowerGridOnAbandon = false`.<br>2. Abandon an active grid. | • Power sources remain in their pre-abandon state (e.g. reactors stay on). | [ ] |
-| **4.3** | **Ownership Reset to Nobody (`0L`)** | 1. Set `ResetTerminalOwnershipToNobody = true` and `CustomOwnerIdentityId = 0`.<br>2. Abandon grid with functional turrets, cockpits, and doors.<br>3. Inspect blocks with admin tools or character terminal. | • All terminal blocks show **Owner: Nobody**.<br>• Turrets cease targeting neutral/friendly players. | [ ] |
+| **4.3** | **Ownership Reset to Nobody (`0L`)** | 1. Set `ResetTerminalOwnershipToNobody = true` and `CustomOwnerIdentityId = 0`.<br>2. Abandon grid with functional turrets, cockpits, and doors.<br>3. Inspect blocks with admin tools or character terminal. | • All terminal blocks Tester A owned show **Owner: Nobody**; blocks Tester B owns keep Tester B.<br>• Turrets cease targeting neutral/friendly players. | [ ] |
 | **4.4** | **Custom NPC Identity Assignment** | 1. Set `CustomOwnerIdentityId` to a valid NPC Identity ID (e.g., `GAALSIEN` or `SPRT`).<br>2. Abandon grid. | • Terminal blocks and authorship transfer to the specified NPC Identity ID instead of `0L`. | [ ] |
 
 ---

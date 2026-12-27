@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="TorchRemoteCleanupPlugin/TorchRemoteCleanupPlugin.csproj" />
+  <Project Path="TorchRemoteCleanupPlugin.Tests/TorchRemoteCleanupPlugin.Tests.csproj" />
 </Solution>

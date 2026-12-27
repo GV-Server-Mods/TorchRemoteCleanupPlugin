@@ -14,8 +14,9 @@ In vanilla Space Engineers, when a player clicks the **"X"** (Remove) button in 
 
 **`Remote Grid Abandon`** transforms grid removal into an automated **Derelict Abandonment Workflow**:
 * 🚀 **Derelict Preservation**: The physical grid structure remains in space or on planetary terrain as an abandoned derelict for salvage or scheduled cleanup cycles (cancels Keen's full grid deletion).
-* 🚨 **Smart Beacon Stripping**: Player beacons across the main grid and all attached subgrids are destroyed. Any scrap or claim beacons belonging to other factions/players remain intact.
-* 👤 **Ownership Reset**: Functional blocks are set to `Nobody` (`0L`) (or a designated NPC Scrap Identity ID), ensuring derelicts do not fire weapons or consume grid faction limits.
+* 🚨 **Smart Beacon Stripping**: Player beacons across the main grid and its rotor, piston, hinge and wheel subgrids are destroyed. Any scrap or claim beacons belonging to other factions/players remain intact.
+* 👤 **Ownership Reset**: The abandoning player's own terminal blocks are set to `Nobody` (`0L`) (or a designated NPC Scrap Identity ID), ensuring derelicts do not fire weapons or consume grid faction limits. Blocks owned by faction members or anyone else keep their owner.
+* 🔒 **Authorship Required**: A player can only abandon a grid they built blocks on, as in vanilla. Connector-docked grids (a base, a carrier, other docked ships) are never touched.
 * 💰 **Instant PCU & Block Limit Refund**: Authorship (`BuiltBy`) is transferred away from the abandoning player, immediately refunding their PCU budget and removing the grid from their Info Tab list.
 * ⚔️ **Combat & Exploit Lockout**: Optional safety check blocking ship abandonment if hostile players or enemy ships are within combat range (default: 3000m).
 * 📝 **Dedicated Audit Logging**: Appends all abandonment events with timestamps, player Steam IDs, grid names, and PCU refunds directly into `RemoteAbandon.log`.
@@ -86,8 +87,8 @@ flowchart TD
 | :---: | :--- | :--- |
 | **1** | **RPC Interception** | Hooks `MyBlockLimits.RemoveBlocksBuiltByID` with a Torch `PatchManager` prefix, preventing Keen's `grid.Close()` call. |
 | **2** | **Combat Lockout Check** | If `PreventAbandonInCombat` is active, scans within `CombatCheckRadius` (default 3000m). If enemies are near, abandonment is denied. |
-| **3** | **Recursive Beacon Stripping** | Traverses mechanical and logical groups (rotors, hinges, pistons, connectors), destroying player beacons while preserving claim/scrap beacons. |
-| **4** | **Ownership & Power Reset** | Sets functional blocks to `Nobody` (`0L`) (or custom NPC ID) and optionally powers down batteries, reactors, and solar panels. |
+| **3** | **Recursive Beacon Stripping** | Refuses a player who built none of the grid's blocks, then traverses the mechanical group (rotors, hinges, pistons, wheels; never connectors), destroying the player's beacons while preserving claim/scrap beacons. |
+| **4** | **Ownership & Power Reset** | Sets the player's own terminal blocks to `Nobody` (`0L`) (or custom NPC ID) and optionally powers down the batteries, reactors, and solar panels the player owns (or built and nobody owns). |
 | **5** | **Authorship Transfer & PCU Refund** | Transfers block authorship away from the player to `0L`, instantly clearing PCU limits and removing the grid from the Info Tab. |
 
 ---
@@ -100,7 +101,7 @@ flowchart TD
 
 ### B. Recursive Subgrid Tree Traversal
 * **Complex Constructs**: Modern rovers and bases feature dozens of subgrids connected via hinges, rotors, and pistons.
-* **Recursive Safe Iterator**: Traverses `MyCubeGridGroups.Static.Physical` and `Mechanical` to ensure every attached subpart has its beacons stripped and authorship cleared simultaneously, preventing orphan blocks from locking player PCU.
+* **Recursive Safe Iterator**: Traverses `MyCubeGridGroups.Static.Mechanical` to ensure every attached subpart has its beacons stripped and authorship cleared simultaneously, preventing orphan blocks from locking player PCU. `Logical` and `Physical` also join connector-docked grids (`MyShipConnector`), so they would reach a base or carrier the ship is docked to.
 
 ### C. Dedicated Audit Logging (`RemoteAbandon.log`)
 * Every abandonment event writes an immutable log record with timestamp, player Steam ID, player display name, grid name, block count, and total PCU refunded to assist server admins with auditing and dispute resolution. Offloaded asynchronously to `ThreadPool` with thread locking to prevent main-thread sim-speed hitching.
@@ -178,8 +179,8 @@ The configuration file is saved automatically to `Torch\Plugins\Storage\RemoteAb
 | `WriteDedicatedLogFile` | `bool` | `true` | Appends all abandon events to `RemoteAbandon.log` in plugin storage. |
 | `DestroyPlayerBeacons` | `bool` | `true` | Destroys beacons built or owned by the abandoning player (Main Feature). |
 | `PreserveOtherPlayerBeacons` | `bool` | `true` | Keeps claim and scrap beacons owned by other identities/factions intact. |
-| `DepowerGridOnAbandon` | `bool` | `false` | Powers down batteries, reactors, and solar panels on abandon. |
-| `ResetTerminalOwnershipToNobody` | `bool` | `true` | Wipes block ownership on terminal blocks to Nobody (`0L`). |
+| `DepowerGridOnAbandon` | `bool` | `false` | Powers down the player's batteries, reactors, and solar panels on abandon. |
+| `ResetTerminalOwnershipToNobody` | `bool` | `true` | Sets the player's own terminal blocks to Nobody (`0L`). |
 | `TransferAuthorshipToNobody` | `bool` | `true` | Transfers block authorship away from player to refund PCU budget. |
 | `CustomOwnerIdentityId` | `long` | `0L` | Specific Identity ID (e.g. Scrap NPC) to receive ownership instead of Nobody (`0L`). |
 | `PreventAbandonInCombat` | `bool` | `false` | Blocks grid abandonment if enemy players are nearby. |
