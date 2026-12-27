@@ -101,7 +101,7 @@ flowchart TD
 
 ### B. Recursive Subgrid Tree Traversal
 * **Complex Constructs**: Modern rovers and bases feature dozens of subgrids connected via hinges, rotors, and pistons.
-* **Recursive Safe Iterator**: Traverses `MyCubeGridGroups.Static.Mechanical` to ensure every attached subpart has its beacons stripped and authorship cleared simultaneously, preventing orphan blocks from locking player PCU. `Logical` and `Physical` also join connector-docked grids (`MyShipConnector`), so they would reach a base or carrier the ship is docked to.
+* **Recursive Safe Iterator**: Traverses `MyCubeGridGroups.Static.Mechanical` to ensure every attached subpart has its beacons stripped and authorship cleared simultaneously, preventing orphan blocks from locking player PCU. `Logical` and `Physical` also join connector-docked grids (`MyShipConnector`), so they would reach a base or carrier the ship is docked to. A base joined by rotor, piston or hinge is in the same mechanical group, so the player's own blocks on it are abandoned too; other players' blocks are not touched.
 
 ### C. Dedicated Audit Logging (`RemoteAbandon.log`)
 * Every abandonment event writes an immutable log record with timestamp, player Steam ID, player display name, grid name, block count, and total PCU refunded to assist server admins with auditing and dispute resolution. Offloaded asynchronously to `ThreadPool` with thread locking to prevent main-thread sim-speed hitching.
