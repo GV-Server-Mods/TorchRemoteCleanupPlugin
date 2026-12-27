@@ -11,6 +11,37 @@ namespace RemoteAbandon.Tests
         private const long Nobody = 0;
 
         [Fact]
+        public void Unknown_sender_is_refused_not_handed_to_vanilla_delete()
+        {
+            // Keen's delete would remove every block built by identity 0: every derelict this plugin made.
+            Assert.Equal(AbandonGate.Refuse, AbandonRules.Gate(pluginOn: true, senderId: Nobody, gridFound: true, blocksBuiltBySender: 0));
+            Assert.Equal(AbandonGate.Refuse, AbandonRules.Gate(true, Nobody, true, blocksBuiltBySender: 40));
+        }
+
+        [Fact]
+        public void Request_is_refused_for_a_missing_grid_or_one_I_built_nothing_on()
+        {
+            Assert.Equal(AbandonGate.Refuse, AbandonRules.Gate(true, Me, gridFound: false, blocksBuiltBySender: 0));
+            Assert.Equal(AbandonGate.Refuse, AbandonRules.Gate(true, Me, gridFound: true, blocksBuiltBySender: 0));
+            Assert.Equal(AbandonGate.Abandon, AbandonRules.Gate(true, Me, gridFound: true, blocksBuiltBySender: 3));
+        }
+
+        [Fact]
+        public void Only_a_switched_off_plugin_runs_vanilla_delete()
+        {
+            Assert.Equal(AbandonGate.Vanilla, AbandonRules.Gate(pluginOn: false, Me, true, 3));
+            Assert.Equal(AbandonGate.Vanilla, AbandonRules.Gate(pluginOn: false, Nobody, false, 0));
+        }
+
+        [Fact]
+        public void Custom_scrap_owner_is_reached_through_Nobody()
+        {
+            // The server refuses a direct change from one non-zero owner to another.
+            Assert.Equal(new[] { 0L }, AbandonRules.OwnerChangeSteps(0L));
+            Assert.Equal(new[] { 0L, 777L }, AbandonRules.OwnerChangeSteps(777L));
+        }
+
+        [Fact]
         public void Player_who_built_nothing_on_the_grid_is_refused()
         {
             Assert.False(AbandonRules.MayAbandon(Me, blocksBuiltBySender: 0));

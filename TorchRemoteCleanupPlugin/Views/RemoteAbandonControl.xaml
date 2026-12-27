@@ -69,7 +69,7 @@
                                 <TextBlock Text="💡 How Remote Grid Abandon Works:" FontWeight="Bold" Foreground="#60A5FA" Margin="0,0,0,4"/>
                                 <TextBlock Text="• 🚀 Derelict Abandon: When players click 'X' (Remove) in Info Tab, the grid is preserved in space as a derelict rather than deleted." Foreground="#D1D5DB" TextWrapping="Wrap"/>
                                 <TextBlock Text="• 🚨 Beacon Stripping: Player beacons are destroyed, while claim/scrap beacons belonging to other factions remain intact." Foreground="#D1D5DB" TextWrapping="Wrap"/>
-                                <TextBlock Text="• 👤 Ownership Reset: Terminal blocks are set to Nobody (0L) and authorship is cleared to immediately refund player PCU." Foreground="#D1D5DB" TextWrapping="Wrap"/>
+                                <TextBlock Text="• 👤 Ownership Reset: The player's own terminal blocks are set to Nobody (0L) and authorship is cleared to immediately refund player PCU." Foreground="#D1D5DB" TextWrapping="Wrap"/>
                                 <TextBlock Text="• ⚔️ Combat Lockout: Optional safety toggle that blocks ship abandonment if enemy players are nearby." Foreground="#D1D5DB" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
@@ -97,7 +97,7 @@
                                 <TextBlock Text="Controls beacon destruction and power state when a grid is abandoned." Foreground="#9CA3AF" FontSize="11" Margin="5,0,0,8"/>
                                 <CheckBox Content="Destroy Player Beacons (Main Plugin Feature)" IsChecked="{Binding Config.DestroyPlayerBeacons}" FontWeight="SemiBold"/>
                                 <CheckBox Content="Preserve Other Players' Beacons (Keeps scrap/claim beacons owned by other players/factions)" IsChecked="{Binding Config.PreserveOtherPlayerBeacons}"/>
-                                <CheckBox Content="Depower Grid On Abandon (Turn off batteries, reactors, solar panels, engines, and wind turbines)" IsChecked="{Binding Config.DepowerGridOnAbandon}"/>
+                                <CheckBox Content="Depower Grid On Abandon (Turn off the player's own batteries, reactors, solar panels, engines, and wind turbines)" IsChecked="{Binding Config.DepowerGridOnAbandon}"/>
                             </StackPanel>
                         </GroupBox>
 
@@ -105,7 +105,7 @@
                         <GroupBox Header="👤 Ownership &amp; PCU Management">
                             <StackPanel>
                                 <TextBlock Text="Configure block ownership clearing and PCU limit refunds." Foreground="#9CA3AF" FontSize="11" Margin="5,0,0,8"/>
-                                <CheckBox Content="Reset Functional Block Ownership to Nobody (0L)" IsChecked="{Binding Config.ResetTerminalOwnershipToNobody}" FontWeight="SemiBold"/>
+                                <CheckBox Content="Reset the Player's Own Block Ownership to Nobody (0L)" IsChecked="{Binding Config.ResetTerminalOwnershipToNobody}" FontWeight="SemiBold"/>
                                 <CheckBox Content="Transfer Authorship (BuiltBy) away from player to refund PCU" IsChecked="{Binding Config.TransferAuthorshipToNobody}"/>
                                 
                                 <Grid Margin="0,5,0,0">

@@ -61,44 +61,46 @@ namespace RemoteAbandon
             try
             {
                 var config = Plugin.Instance?.Config;
+                bool pluginOn = config != null && config.Enabled;
 
-                // If plugin config is null (failed to init) or disabled, fallback to vanilla Keen deletion routine
-                if (config == null || !config.Enabled)
-                {
-                    Log.Info($"Remote Abandon: Plugin disabled in config. Allowing vanilla full deletion for grid {gridEntityId}.");
-                    return true;
-                }
-
-                // 1. Identify the player sending the RPC
+                // 1. Identify the player sending the RPC and the target grid
                 ulong senderSteamId = MyEventContext.Current.Sender.Value;
                 long senderIdentityId = MySession.Static.Players.TryGetIdentityId(senderSteamId);
-
-                if (senderIdentityId == 0L)
-                {
-                    Log.Warn($"Remote abandon request from unknown Steam ID: {senderSteamId}");
-                    return true;
-                }
-
-                // 2. Fetch the target grid
-                if (!MyEntities.TryGetEntityById(gridEntityId, out MyCubeGrid rootGrid) || rootGrid == null || rootGrid.Closed || rootGrid.MarkedForClose)
-                {
-                    Log.Warn($"Remote abandon requested for non-existent or closing grid ID: {gridEntityId}");
-                    return false;
-                }
+                bool gridFound = MyEntities.TryGetEntityById(gridEntityId, out MyCubeGrid rootGrid) &&
+                    rootGrid != null && !rootGrid.Closed && !rootGrid.MarkedForClose;
 
                 // The RPC has no validation (MyBlockLimits.RemoveBlocksBuiltByID), so any client can send any grid ID
                 int builtBySender = 0;
-                foreach (MySlimBlock slim in rootGrid.CubeBlocks)
+                if (gridFound && senderIdentityId != 0L)
                 {
-                    if (slim.BuiltBy == senderIdentityId)
-                        builtBySender++;
+                    foreach (MySlimBlock slim in rootGrid.CubeBlocks)
+                    {
+                        if (slim.BuiltBy == senderIdentityId)
+                            builtBySender++;
+                    }
                 }
 
-                if (!AbandonRules.MayAbandon(senderIdentityId, builtBySender))
+                switch (AbandonRules.Gate(pluginOn, senderIdentityId, gridFound, builtBySender))
                 {
-                    Log.Warn($"Player {senderSteamId} (Identity {senderIdentityId}) asked to abandon grid '{rootGrid.DisplayName}' ({gridEntityId}) without having built any of its blocks. Refused.");
-                    ChatUtils.SendPlayerFeedback(config, senderSteamId, $"Cannot abandon grid '{rootGrid.DisplayName}': you built none of its blocks.", isError: true);
-                    return false;
+                    case AbandonGate.Vanilla:
+                        Log.Info($"Remote Abandon: Plugin disabled in config. Allowing vanilla deletion for grid {gridEntityId}.");
+                        return true;
+
+                    case AbandonGate.Refuse:
+                        if (senderIdentityId == 0L)
+                        {
+                            Log.Warn($"Remote abandon request from unknown Steam ID {senderSteamId} for grid {gridEntityId}. Refused.");
+                        }
+                        else if (!gridFound)
+                        {
+                            Log.Warn($"Remote abandon requested for non-existent or closing grid ID: {gridEntityId}");
+                        }
+                        else
+                        {
+                            Log.Warn($"Player {senderSteamId} (Identity {senderIdentityId}) asked to abandon grid '{rootGrid.DisplayName}' ({gridEntityId}) without having built any of its blocks. Refused.");
+                            ChatUtils.SendPlayerFeedback(config, senderSteamId, $"Cannot abandon grid '{rootGrid.DisplayName}': you built none of its blocks.", isError: true);
+                        }
+                        return false;
                 }
 
                 // 3. Max PCU Limit check
@@ -176,6 +178,7 @@ namespace RemoteAbandon
                 bool resetOwnership = config.ResetTerminalOwnershipToNobody;
                 bool transferAuthorship = config.TransferAuthorshipToNobody;
                 long targetOwnerId = config.CustomOwnerIdentityId;
+                long[] ownerChangeSteps = AbandonRules.OwnerChangeSteps(targetOwnerId);
 
                 foreach (MyCubeGrid grid in allGrids)
                 {
@@ -246,7 +249,8 @@ namespace RemoteAbandon
                             {
                                 if (AbandonRules.ResetsOwnership(terminalBlock.OwnerId, senderIdentityId))
                                 {
-                                    terminalBlock.ChangeBlockOwnerRequest(targetOwnerId, MyOwnershipShareModeEnum.None);
+                                    foreach (long owner in ownerChangeSteps)
+                                        terminalBlock.ChangeBlockOwnerRequest(owner, MyOwnershipShareModeEnum.None);
                                     ownershipResetCount++;
                                 }
                             }
