@@ -82,7 +82,7 @@ namespace RemoteAbandon.Config
             set => SetValue(ref _preserveOtherPlayerBeacons, value);
         }
 
-        [Display(Order = 7, Name = "Depower Grid On Abandon", GroupName = "Beacon Stripping", Description = "Turn off all power producers (reactors, batteries, solar panels, wind turbines, hydrogen engines) when grid is abandoned.")]
+        [Display(Order = 7, Name = "Depower Grid On Abandon", GroupName = "Beacon Stripping", Description = "Turn off the abandoning player's power producers (reactors, batteries, solar panels, wind turbines, hydrogen engines): those they own, or built and nobody owns. Other players' power stays on.")]
         public bool DepowerGridOnAbandon
         {
             get => _depowerGridOnAbandon;
@@ -90,7 +90,7 @@ namespace RemoteAbandon.Config
         }
 
         // --- Ownership & PCU Management ---
-        [Display(Order = 8, Name = "Reset Functional Block Ownership", GroupName = "Ownership & PCU", Description = "Reset terminal block ownership to Nobody (0L) upon abandon.")]
+        [Display(Order = 8, Name = "Reset Functional Block Ownership", GroupName = "Ownership & PCU", Description = "Reset the abandoning player's own terminal blocks to Nobody (0L), or to the custom owner below, upon abandon.")]
         public bool ResetTerminalOwnershipToNobody
         {
             get => _resetTerminalOwnershipToNobody;

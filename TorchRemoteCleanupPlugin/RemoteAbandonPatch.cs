@@ -61,29 +61,46 @@ namespace RemoteAbandon
             try
             {
                 var config = Plugin.Instance?.Config;
+                bool pluginOn = config != null && config.Enabled;
 
-                // If plugin config is null (failed to init) or disabled, fallback to vanilla Keen deletion routine
-                if (config == null || !config.Enabled)
-                {
-                    Log.Info($"Remote Abandon: Plugin disabled in config. Allowing vanilla full deletion for grid {gridEntityId}.");
-                    return true;
-                }
-
-                // 1. Identify the player sending the RPC
+                // 1. Identify the player sending the RPC and the target grid
                 ulong senderSteamId = MyEventContext.Current.Sender.Value;
                 long senderIdentityId = MySession.Static.Players.TryGetIdentityId(senderSteamId);
+                bool gridFound = MyEntities.TryGetEntityById(gridEntityId, out MyCubeGrid rootGrid) &&
+                    rootGrid != null && !rootGrid.Closed && !rootGrid.MarkedForClose;
 
-                if (senderIdentityId == 0L)
+                // The RPC has no validation (MyBlockLimits.RemoveBlocksBuiltByID), so any client can send any grid ID
+                int builtBySender = 0;
+                if (gridFound && senderIdentityId != 0L)
                 {
-                    Log.Warn($"Remote abandon request from unknown Steam ID: {senderSteamId}");
-                    return true;
+                    foreach (MySlimBlock slim in rootGrid.CubeBlocks)
+                    {
+                        if (slim.BuiltBy == senderIdentityId)
+                            builtBySender++;
+                    }
                 }
 
-                // 2. Fetch the target grid
-                if (!MyEntities.TryGetEntityById(gridEntityId, out MyCubeGrid rootGrid) || rootGrid == null || rootGrid.Closed || rootGrid.MarkedForClose)
+                switch (AbandonRules.Gate(pluginOn, senderIdentityId, gridFound, builtBySender))
                 {
-                    Log.Warn($"Remote abandon requested for non-existent or closing grid ID: {gridEntityId}");
-                    return false;
+                    case AbandonGate.Vanilla:
+                        Log.Info($"Remote Abandon: Plugin disabled in config. Allowing vanilla deletion for grid {gridEntityId}.");
+                        return true;
+
+                    case AbandonGate.Refuse:
+                        if (senderIdentityId == 0L)
+                        {
+                            Log.Warn($"Remote abandon request from unknown Steam ID {senderSteamId} for grid {gridEntityId}. Refused.");
+                        }
+                        else if (!gridFound)
+                        {
+                            Log.Warn($"Remote abandon requested for non-existent or closing grid ID: {gridEntityId}");
+                        }
+                        else
+                        {
+                            Log.Warn($"Player {senderSteamId} (Identity {senderIdentityId}) asked to abandon grid '{rootGrid.DisplayName}' ({gridEntityId}) without having built any of its blocks. Refused.");
+                            ChatUtils.SendPlayerFeedback(config, senderSteamId, $"Cannot abandon grid '{rootGrid.DisplayName}': you built none of its blocks.", isError: true);
+                        }
+                        return false;
                 }
 
                 // 3. Max PCU Limit check
@@ -96,10 +113,11 @@ namespace RemoteAbandon
                     return false;
                 }
 
-                // 4. Collect the root grid and any attached subgrids (rotors, pistons, hinges)
-                var logicalGroup = MyCubeGridGroups.Static.Logical.GetGroup(rootGrid);
-                List<MyCubeGrid> allGrids = logicalGroup != null
-                    ? [.. logicalGroup.Nodes.Select(n => n.NodeData)]
+                // 4. Collect the root grid and its rotor, piston, hinge and wheel subgrids. Mechanical, not Logical:
+                // Logical also joins connector-docked grids (MyShipConnector), which would pull in the base or carrier.
+                var mechanicalGroup = MyCubeGridGroups.Static.Mechanical.GetGroup(rootGrid);
+                List<MyCubeGrid> allGrids = mechanicalGroup != null
+                    ? [.. mechanicalGroup.Nodes.Select(n => n.NodeData)]
                     : [rootGrid];
 
                 // 5. Combat & Anti-Exploit Restrictions
@@ -160,6 +178,7 @@ namespace RemoteAbandon
                 bool resetOwnership = config.ResetTerminalOwnershipToNobody;
                 bool transferAuthorship = config.TransferAuthorshipToNobody;
                 long targetOwnerId = config.CustomOwnerIdentityId;
+                long[] ownerChangeSteps = AbandonRules.OwnerChangeSteps(targetOwnerId);
 
                 foreach (MyCubeGrid grid in allGrids)
                 {
@@ -172,18 +191,10 @@ namespace RemoteAbandon
                         var beaconsToRemove = new List<MySlimBlock>();
                         foreach (MySlimBlock slim in grid.CubeBlocks)
                         {
-                            if (slim.FatBlock is IMyBeacon beacon)
+                            if (slim.FatBlock is IMyBeacon beacon &&
+                                AbandonRules.DestroysBeacon(beacon.OwnerId, slim.BuiltBy, senderIdentityId, preserveOtherBeacons))
                             {
-                                bool ownedByOther = beacon.OwnerId != 0L && beacon.OwnerId != senderIdentityId;
-                                if (preserveOtherBeacons && ownedByOther)
-                                {
-                                    continue; // Keep scrap/claim beacons owned by other identities
-                                }
-
-                                if (beacon.OwnerId == senderIdentityId || slim.BuiltBy == senderIdentityId)
-                                {
-                                    beaconsToRemove.Add(slim);
-                                }
+                                beaconsToRemove.Add(slim);
                             }
                         }
 
@@ -203,6 +214,9 @@ namespace RemoteAbandon
                         int depoweredCount = 0;
                         foreach (MySlimBlock slim in grid.CubeBlocks)
                         {
+                            if (slim.FatBlock == null || !AbandonRules.Depowers(slim.FatBlock.OwnerId, slim.BuiltBy, senderIdentityId))
+                                continue;
+
                             if (slim.FatBlock is IMyPowerProducer powerProducer)
                             {
                                 powerProducer.Enabled = false;
@@ -233,9 +247,10 @@ namespace RemoteAbandon
                             // MyBeacon inherits from MyTerminalBlock; exclude IMyBeacon so preserved beacons keep original owner
                             if (slim.FatBlock is MyTerminalBlock terminalBlock && terminalBlock is not IMyBeacon)
                             {
-                                if (terminalBlock.OwnerId != 0L)
+                                if (AbandonRules.ResetsOwnership(terminalBlock.OwnerId, senderIdentityId))
                                 {
-                                    terminalBlock.ChangeBlockOwnerRequest(targetOwnerId, MyOwnershipShareModeEnum.None);
+                                    foreach (long owner in ownerChangeSteps)
+                                        terminalBlock.ChangeBlockOwnerRequest(owner, MyOwnershipShareModeEnum.None);
                                     ownershipResetCount++;
                                 }
                             }
